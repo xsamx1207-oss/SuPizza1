@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Реестр SuPizza</title>
+<meta name="claude:search" content="Приложение-реестр для кафе на планшете: смена, расходы, выручка, зарплаты, списания, автоматический расчёт инкассации, история и картинка-отчёт для отправки в Viber. Похоже на кассовый журнал.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f4f6;--c:#fff;--t:#1b1b1f;--m:#6b6b76;--l:#d9d9e0;--a:#c8102e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#141417;--c:#202026;--t:#f0f0f3;--m:#9a9aa6;--l:#34343c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--t);font:16px system-ui,sans-serif}
+.w{max-width:900px;margin:auto;padding:12px}
+h2{margin:18px 0 8px;font-size:17px}
+.card{background:var(--c);border:1px solid var(--l);border-radius:12px;padding:12px}
+input,select{font:inherit;padding:10px;border:1px solid var(--l);border-radius:8px;background:var(--bg);color:var(--t);width:100%;min-width:0}
+.r{display:flex;gap:8px;margin-bottom:8px;align-items:center}
+button{font:inherit;padding:12px 16px;border:0;border-radius:10px;background:var(--a);color:#fff;font-weight:600}
+button.g{background:var(--l);color:var(--t)}
+.tabs{display:flex;gap:8px;margin-bottom:8px}.tabs button{flex:1}
+.big{font-size:22px;font-weight:700}.m{color:var(--m);font-size:14px}
+.h{display:flex;justify-content:space-between;padding:14px;border-bottom:1px solid var(--l)}
+#pv{position:fixed;inset:0;background:#000d;display:none;flex-direction:column;z-index:9}
+#pv img{flex:1;min-height:0;object-fit:contain;width:100%;background:#fff}
+#pv .b{display:flex;gap:8px;padding:8px;background:var(--c);flex-wrap:wrap}#pv .b button{flex:1}
+.x{flex:0 0 44px;padding:10px}
+</style></head><body><div class="w">
+<div class="tabs"><button id="t1">Новый реестр</button><button id="t2" class="g">История</button></div>
+<div id="f"></div><div id="hist" style="display:none"></div></div>
+<div id="pv"><img id="im" alt="Реестр"><div class="b"><button class="g" id="cl">Закрыть</button><button class="g" id="ed">Править</button><button class="g" id="dl">Скачать</button><button id="sh">Отправить в Viber</button></div></div>
+<script>
+const POS={'Заготовщик':1500,'Пиццайоло':1500,'Сушист':2000},FLOAT=1200,KEY='supizza_reg_';
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmt=d=>d.split('-').reverse().join('.');
+const blank=()=>({date:today(),staff:[{name:'',pos:'Сушист',in:'',out:''}],exp:[],card:'',cash:'',wo:[]});
+let cur=blank();
+const num=v=>parseFloat(v)||0;
+function load(){const o={};try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith(KEY))o[k.slice(KEY.length)]=JSON.parse(localStorage.getItem(k))}}catch(e){}return o}
+function calc(r){const sal=r.staff.reduce((s,x)=>s+(POS[x.pos]||0),0),ex=r.exp.reduce((s,x)=>s+num(x.a),0),cash=num(r.cash),card=num(r.card);return{sal,ex,cash,card,total:cash+card,inc:cash-ex-sal}}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function render(){
+ const c=calc(cur);
+ let h=`<div class="card"><div class="r"><div style="flex:1"><div class="m">Дата</div><input type="date" id="dt" value="${cur.date}"></div><div style="flex:1"><div class="m">Остаток на утро</div><input value="${FLOAT}" disabled></div></div></div>
+<h2>Работники смены</h2><div class="card">`;
+ cur.staff.forEach((s,i)=>{h+=`<div class="r"><input placeholder="ФИО" data-k="staff.${i}.name" value="${esc(s.name)}" style="flex:3"><select data-k="staff.${i}.pos" style="flex:2">${Object.keys(POS).map(p=>`<option${p==s.pos?' selected':''}>${p}</option>`).join('')}</select><input type="time" data-k="staff.${i}.in" value="${s.in}" style="flex:2"><input type="time" data-k="staff.${i}.out" value="${s.out}" style="flex:2"><b style="min-width:60px;text-align:right">${POS[s.pos]}</b><button class="g x" data-del="staff.${i}">✕</button></div>`});
+ h+=`<button class="g" data-add="staff">+ Работник</button><div class="m" style="margin-top:6px">Поля времени: приход / уход</div></div>
+<h2>Расходы из кассы</h2><div class="card">`;
+ cur.exp.forEach((s,i)=>{h+=`<div class="r"><input placeholder="На что" data-k="exp.${i}.n" value="${esc(s.n)}" style="flex:3"><input type="number" inputmode="decimal" placeholder="грн" data-k="exp.${i}.a" value="${s.a}" style="flex:1"><button class="g x" data-del="exp.${i}">✕</button></div>`});
+ h+=`<button class="g" data-add="exp">+ Расход</button></div>
+<h2>Выручка</h2><div class="card"><div class="r"><div style="flex:1"><div class="m">Безнал</div><input type="number" inputmode="decimal" data-k="card" value="${cur.card}"></div><div style="flex:1"><div class="m">Нал</div><input type="number" inputmode="decimal" data-k="cash" value="${cur.cash}"></div><div style="flex:1"><div class="m">Всего</div><input disabled id="tot" value="${c.total}"></div></div></div>
+<h2>Списания</h2><div class="card">`;
+ cur.wo.forEach((s,i)=>{h+=`<div class="r"><input placeholder="Что" data-k="wo.${i}.n" value="${esc(s.n)}" style="flex:3"><input placeholder="Кол-во" data-k="wo.${i}.q" value="${esc(s.q)}" style="flex:1"><input placeholder="Причина" data-k="wo.${i}.r" value="${esc(s.r)}" style="flex:3"><button class="g x" data-del="wo.${i}">✕</button></div>`});
+ h+=`<button class="g" data-add="wo">+ Списание</button></div>
+<div class="card" style="margin-top:12px"><div class="m">Зарплата за день: <b id="sal">${c.sal}</b> · Расходы: <b id="ex">${c.ex}</b></div><div class="big">Инкассация: <span id="inc">${c.inc}</span> грн</div></div>
+<button id="sv" style="width:100%;margin:12px 0;padding:16px">Сохранить и показать реестр</button>`;
+ document.getElementById('f').innerHTML=h;
+}
+function upd(){const c=calc(cur);tot.value=c.total;sal.textContent=c.sal;ex.textContent=c.ex;inc.textContent=c.inc}
+const f=document.getElementById('f');
+function setK(k,v){const p=k.split('.');if(p.length==1)cur[k]=v;else cur[p[0]][+p[1]][p[2]]=v}
+f.addEventListener('input',e=>{const t=e.target;if(t.id=='dt'){cur.date=t.value;const o=load();if(o[cur.date]&&confirm('За эту дату реестр уже есть. Открыть его?')){cur=o[cur.date];render()}return}if(t.dataset.k){setK(t.dataset.k,t.value);if(t.tagName=='SELECT')render();else upd()}});
+f.addEventListener('click',e=>{const t=e.target;if(t.dataset.add){const a=t.dataset.add;cur[a].push(a=='staff'?{name:'',pos:'Сушист',in:'',out:''}:a=='exp'?{n:'',a:''}:{n:'',q:'',r:''});render()}
+ else if(t.dataset.del){const p=t.dataset.del.split('.');cur[p[0]].splice(+p[1],1);render()}
+ else if(t.id=='sv')save()});
+function save(){if(!cur.date)return alert('Укажите дату');
+ try{localStorage.setItem(KEY+cur.date,JSON.stringify(cur))}catch(e){return alert('Не удалось сохранить: хранилище недоступно')}
+ show(cur)}
+let png=null,shown=null;
+function show(r){shown=r;const cv=draw(r);document.getElementById('im').src=cv.toDataURL('image/png');cv.toBlob(b=>png=b);pv.style.display='flex'}
+cl.onclick=()=>{pv.style.display='none'};
+ed.onclick=()=>{cur=JSON.parse(JSON.stringify(shown));pv.style.display='none';tab(1);render()};
+const fname=()=>'reestr_'+shown.date+'.png';
+dl.onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(png);a.download=fname();a.click()};
+sh.onclick=async()=>{const file=new File([png],fname(),{type:'image/png'});
+ try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'Реестр '+fmt(shown.date)})}else{dl.onclick();alert('Отправка недоступна в этом браузере — картинка скачана, отправьте её в Viber вручную.')}}catch(e){}};
+function tab(n){f.style.display=n==1?'':'none';hist.style.display=n==2?'':'none';t1.className=n==1?'':'g';t2.className=n==2?'':'g';if(n==2)renderHist()}
+t1.onclick=()=>tab(1);t2.onclick=()=>tab(2);
+function renderHist(){const o=load(),ks=Object.keys(o).sort().reverse();
+ hist.innerHTML=ks.length?'<div class="card" style="padding:0">'+ks.map(k=>`<div class="h" data-d="${k}" style="cursor:pointer"><b>${fmt(k)}</b><span>Выручка ${calc(o[k]).total} · Инкассация ${calc(o[k]).inc}</span></div>`).join('')+'</div>':'<div class="card">Пока нет сохранённых реестров</div>';
+ hist.querySelectorAll('.h').forEach(e=>e.onclick=()=>show(o[e.dataset.d]))}
+function draw(r){const W=1240,H=1754,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d'),c=calc(r);
+ x.fillStyle='#fff';x.fillRect(0,0,W,H);x.fillStyle='#000';x.strokeStyle='#000';x.lineWidth=2;
+ const T=(s,a,b,sz=26,w='',al='left')=>{x.font=w+' '+sz+'px sans-serif';x.textAlign=al;x.fillText(String(s),a,b)};
+ const B=(a,b,w,h)=>x.strokeRect(a,b,w,h);
+ T('Реестр за день',40,70,48,'bold');T('Дата: '+fmt(r.date),W-40,70,36,'bold','right');
+ T('Остаток денег на утро: '+FLOAT,40,120,30);
+ let y=150;T('ФИО',50,y+32,24,'bold');T('Должность',320,y+32,24,'bold');T('Приход',470,y+32,24,'bold');T('Уход',560,y+32,24,'bold');T('Зарплата',660,y+32,24,'bold');
+ B(40,y,720,44);T('Расходы',800,y+32,24,'bold');B(780,y,420,44);
+ const n=Math.max(r.staff.length,r.exp.length,6);
+ for(let i=0;i<n;i++){const yy=y+44+i*44;B(40,yy,720,44);B(780,yy,420,44);
+  const s=r.staff[i];if(s){T(s.name.slice(0,16),50,yy+31,26);T(s.pos,320,yy+31,22);T(s.in,470,yy+31,22);T(s.out,560,yy+31,22);T(POS[s.pos],660,yy+31,24)}
+  const e=r.exp[i];if(e){T(e.n.slice(0,20),790,yy+31,24);T(e.a,1190,yy+31,24,'','right')}}
+ y+=44+n*44+20;
+ B(40,y,1160,60);T('Касса: б/н '+c.card+'    нал '+c.cash+'    всего '+c.total,55,y+41,32,'bold');
+ y+=80;B(40,y,1160,60);T('Зарплата за день: '+c.sal+'      Итого расход: '+c.ex,55,y+41,32,'bold');
+ y+=80;B(40,y,1160,70);x.lineWidth=4;B(40,y,1160,70);x.lineWidth=2;T('Инкассировано: '+c.inc,55,y+49,42,'bold');
+ y+=100;T('Списание',50,y+32,24,'bold');T('Кол-во',500,y+32,24,'bold');T('Причина списания',700,y+32,24,'bold');B(40,y,1160,44);
+ const m=Math.max(r.wo.length,5);
+ for(let i=0;i<m&&y+44*(i+2)<H-20;i++){const yy=y+44+i*44;B(40,yy,1160,44);const w=r.wo[i];if(w){T(w.n.slice(0,30),50,yy+31,26);T(w.q,500,yy+31,26);T(w.r.slice(0,34),700,yy+31,26)}}
+ return cv}
+render();
+if(window.Android){const b64=cb=>{if(!png)return;const fr=new FileReader();fr.onload=()=>cb(fr.result.split(',')[1]);fr.readAsDataURL(png)};
+dl.onclick=()=>b64(d=>Android.share(d,fname(),false));
+sh.onclick=()=>b64(d=>Android.share(d,fname(),true));}
+</script></body></html>
